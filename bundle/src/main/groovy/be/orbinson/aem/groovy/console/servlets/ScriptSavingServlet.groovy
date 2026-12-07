@@ -28,13 +28,12 @@ class ScriptSavingServlet extends AbstractJsonResponseServlet {
     @Override
     protected void doPost(SlingHttpServletRequest request, SlingHttpServletResponse response) throws
             ServletException, IOException {
-        if (!configurationService.hasPermission(request)) {
+        if (configurationService.hasPermission(request)) {
+            def scriptData = new RequestScriptData(request)
+
+            writeJsonResponse(response, consoleService.saveScript(scriptData))
+        } else {
             response.status = SC_FORBIDDEN
-            return
         }
-
-        def scriptData = new RequestScriptData(request)
-
-        writeJsonResponse(response, consoleService.saveScript(scriptData))
     }
 }

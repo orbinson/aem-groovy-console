@@ -148,28 +148,27 @@ class DefaultAuditService implements AuditService {
 
     @Override
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        if (!canAccessAuditRecord(request, userId, relativePath)) {
-            return false
+        if (canAccessAuditRecord(request, userId, relativePath)) {
+            deleteAuditRecord(userId, relativePath)
+            return true
         }
 
-        deleteAuditRecord(userId, relativePath)
-        true
+        false
     }
 
     private boolean canAccessAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        if (!configurationService.hasPermission(request) ||
-                !validPathSegment(userId) || !relativePath ||
-                !relativePath.split("/", -1).every { validPathSegment(it) }) {
-            return false
+        if (configurationService.hasPermission(request) &&
+                validPathSegment(userId) && relativePath &&
+                relativePath.split("/", -1).every { validPathSegment(it) }) {
+            if (userId == request.resourceResolver.userID) {
+                return true
+            }
+            if (userId == GroovyConsoleConstants.SYSTEM_USER_NAME) {
+                return configurationService.hasScheduledJobPermission(request)
+            }
+            return configurationService.displayAllAuditRecords
         }
-
-        if (userId == request.resourceResolver.userID) {
-            return true
-        }
-        if (userId == GroovyConsoleConstants.SYSTEM_USER_NAME) {
-            return configurationService.hasScheduledJobPermission(request)
-        }
-        configurationService.displayAllAuditRecords
+        false
     }
 
     private static boolean validPathSegment(String segment) {

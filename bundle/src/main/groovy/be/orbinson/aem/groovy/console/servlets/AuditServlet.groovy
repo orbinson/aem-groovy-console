@@ -30,35 +30,33 @@ class AuditServlet extends AbstractJsonResponseServlet {
 
     @Override
     protected void doGet(SlingHttpServletRequest request, SlingHttpServletResponse response) {
-        if (!configurationService.hasPermission(request)) {
-            response.status = SC_FORBIDDEN
-            return
-        }
+        if (configurationService.hasPermission(request)) {
+            def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
+            def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
 
-        def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
-        def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
-
-        if (script) {
-            writeJsonResponse(response, auditService.getAuditRecord(request, userId, script) ?: [:])
+            if (script) {
+                writeJsonResponse(response, auditService.getAuditRecord(request, userId, script) ?: [:])
+            } else {
+                writeJsonResponse(response, getAuditRecordsData(request))
+            }
         } else {
-            writeJsonResponse(response, getAuditRecordsData(request))
+            response.status = SC_FORBIDDEN
         }
     }
 
     @Override
     protected void doDelete(SlingHttpServletRequest request, SlingHttpServletResponse response) {
-        if (!configurationService.hasPermission(request)) {
-            response.status = SC_FORBIDDEN
-            return
-        }
+        if (configurationService.hasPermission(request)) {
+            def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
+            def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
 
-        def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
-        def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
-
-        if (script) {
-            auditService.deleteAuditRecord(request, userId, script)
+            if (script) {
+                auditService.deleteAuditRecord(request, userId, script)
+            } else {
+                auditService.deleteAllAuditRecords(request.resourceResolver.userID)
+            }
         } else {
-            auditService.deleteAllAuditRecords(request.resourceResolver.userID)
+            response.status = SC_FORBIDDEN
         }
     }
 

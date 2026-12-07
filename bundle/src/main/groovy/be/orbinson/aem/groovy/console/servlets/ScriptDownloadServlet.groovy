@@ -27,25 +27,24 @@ class ScriptDownloadServlet extends SlingSafeMethodsServlet {
 
     @Override
     protected void doGet(SlingHttpServletRequest request, SlingHttpServletResponse response) {
-        if (!configurationService.hasPermission(request)) {
-            response.status = SC_FORBIDDEN
-            return
-        }
+        if (configurationService.hasPermission(request)) {
+            def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
+            def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
 
-        def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
-        def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
+            def auditRecord = auditService.getAuditRecord(request, userId, script)
 
-        def auditRecord = auditService.getAuditRecord(request, userId, script)
+            if (auditRecord) {
+                response.setHeader("Content-Disposition", "attachment; filename=${auditRecord.outputFileName}")
 
-        if (auditRecord) {
-            response.setHeader("Content-Disposition", "attachment; filename=${auditRecord.outputFileName}")
-
-            response.contentType = auditRecord.mediaType
-            response.characterEncoding = GroovyConsoleConstants.CHARSET
-            response.contentLength = auditRecord.output.length()
-            response.outputStream.write(auditRecord.output.getBytes(GroovyConsoleConstants.CHARSET))
+                response.contentType = auditRecord.mediaType
+                response.characterEncoding = GroovyConsoleConstants.CHARSET
+                response.contentLength = auditRecord.output.length()
+                response.outputStream.write(auditRecord.output.getBytes(GroovyConsoleConstants.CHARSET))
+            } else {
+                response.status = SC_BAD_REQUEST
+            }
         } else {
-            response.status = SC_BAD_REQUEST
+            response.status = SC_FORBIDDEN
         }
     }
 }

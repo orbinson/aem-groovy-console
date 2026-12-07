@@ -32,12 +32,11 @@ class ServicesListServlet extends AbstractJsonResponseServlet {
     @Override
     protected void doGet(SlingHttpServletRequest request,
                          SlingHttpServletResponse response) throws ServletException, IOException {
-        if (!configurationService.hasPermission(request)) {
+        if (configurationService.hasPermission(request)) {
+            writeJsonResponse(response, adaptersMap + servicesMap)
+        } else {
             response.status = SC_FORBIDDEN
-            return
         }
-
-        writeJsonResponse(response, adaptersMap + servicesMap)
     }
 
     @Activate
