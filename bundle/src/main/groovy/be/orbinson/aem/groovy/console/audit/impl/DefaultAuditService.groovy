@@ -9,6 +9,7 @@ import groovy.transform.Synchronized
 import groovy.util.logging.Slf4j
 import org.apache.jackrabbit.JcrConstants
 import org.apache.jackrabbit.oak.spi.nodetype.NodeTypeConstants
+import org.apache.sling.api.SlingHttpServletRequest
 import org.apache.sling.api.resource.*
 import org.apache.sling.jcr.resource.api.JcrResourceConstants
 import org.osgi.service.component.annotations.Component
@@ -128,7 +129,7 @@ class DefaultAuditService implements AuditService {
         def auditRecord = null
 
         withResourceResolver { ResourceResolver resourceResolver ->
-            def auditRecordResource = resourceResolver.getResource("$AUDIT_PATH/$userId").getChild(relativePath)
+            def auditRecordResource = resourceResolver.getResource("$AUDIT_PATH/$userId/$relativePath")
 
             if (auditRecordResource) {
                 auditRecord = new AuditRecord(auditRecordResource)
@@ -138,6 +139,41 @@ class DefaultAuditService implements AuditService {
         }
 
         auditRecord
+    }
+
+    @Override
+    AuditRecord getAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        canAccessAuditRecord(request, userId, relativePath) ? getAuditRecord(userId, relativePath) : null
+    }
+
+    @Override
+    boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        if (!canAccessAuditRecord(request, userId, relativePath)) {
+            return false
+        }
+
+        deleteAuditRecord(userId, relativePath)
+        true
+    }
+
+    private boolean canAccessAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        if (!configurationService.hasPermission(request) ||
+                !validPathSegment(userId) || !relativePath ||
+                !relativePath.split("/", -1).every { validPathSegment(it) }) {
+            return false
+        }
+
+        if (userId == request.resourceResolver.userID) {
+            return true
+        }
+        if (userId == GroovyConsoleConstants.SYSTEM_USER_NAME) {
+            return configurationService.hasScheduledJobPermission(request)
+        }
+        configurationService.displayAllAuditRecords
+    }
+
+    private static boolean validPathSegment(String segment) {
+        segment && segment != "." && segment != ".." && !segment.contains("/")
     }
 
     @Override
@@ -241,7 +277,7 @@ class DefaultAuditService implements AuditService {
 
     private static List<AuditRecord> getAuditRecordsForDateRange(List<AuditRecord> auditRecords, Calendar startDate, Calendar endDate) {
         auditRecords.findAll { auditRecord ->
-            def auditRecordDate = auditRecord.date
+            def auditRecordDate = auditRecord.date.clone() as Calendar
 
             auditRecordDate.set(Calendar.HOUR_OF_DAY, 0)
             auditRecordDate.set(Calendar.MINUTE, 0)
