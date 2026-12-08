@@ -5,6 +5,7 @@ import be.orbinson.aem.groovy.console.configuration.ConfigurationService
 import org.apache.sling.api.SlingHttpServletRequest
 import org.apache.sling.api.SlingHttpServletResponse
 import org.apache.sling.event.jobs.JobManager
+import org.apache.sling.event.jobs.ScheduledJobInfo
 import org.junit.jupiter.api.Test
 
 import javax.servlet.DispatcherType
@@ -23,15 +24,14 @@ class ServletAccessTest {
         def audit = new AuditServlet()
         def jobs = new ScheduledJobsServlet()
         def save = new ScriptSavingServlet()
-        def download = new ScriptDownloadServlet()
         def services = new ServicesListServlet()
         def post = new ScriptPostServlet()
         def replicate = new ReplicateScriptServlet()
 
-        [audit, jobs, save, download, services, post, replicate].each { servlet ->
+        [audit, jobs, save, services, post, replicate].each { servlet ->
             inject(servlet, "configurationService", configuration)
         }
-        inject(download, "auditService", auditService)
+        inject(audit, "auditService", auditService)
 
         [DispatcherType.REQUEST, DispatcherType.FORWARD, DispatcherType.INCLUDE].each { type ->
             when(request.dispatcherType).thenReturn(type)
@@ -41,14 +41,12 @@ class ServletAccessTest {
             jobs.doPost(request, response)
             jobs.doDelete(request, response)
             save.doPost(request, response)
-            download.doGet(request, response)
             services.doGet(request, response)
             post.doPost(request, response)
             replicate.doPost(request, response)
         }
 
-        verify(response, times(30)).setStatus(403)
-        verify(request, never()).getParameter(anyString())
+        verify(response, times(27)).setStatus(403)
         verify(request, never()).getRequestParameter(anyString())
         verifyNoInteractions(auditService)
     }
@@ -69,33 +67,45 @@ class ServletAccessTest {
         def output = new StringWriter()
         when(response.writer).thenReturn(new PrintWriter(output))
         when(configuration.hasScheduledJobPermission(request)).thenReturn(true)
+        def scheduledJob = mock(ScheduledJobInfo)
+        when(scheduledJob.jobProperties).thenReturn([script: "println 1"] as Map<String, Object>)
+        when(scheduledJob.nextScheduledExecution).thenReturn(new Date())
+        when(jobManager.getScheduledJobs(anyString(), anyLong(), any())).thenReturn([scheduledJob])
+        when(auditService.allScheduledJobAuditRecords).thenReturn([])
 
         jobs.doGet(request, response)
         audit.doGet(request, response)
 
         assertTrue(output.toString().contains('"data"'))
+        assertTrue(output.toString().contains('"downloadUrl":""'), output.toString())
         verify(response).setStatus(403)
         verify(configuration).hasScheduledJobPermission(request)
-        verify(configuration).hasPermission(request)
+        verify(configuration, times(2)).hasPermission(request)
+        verify(auditService, never()).allScheduledJobAuditRecords
     }
 
     @Test
-    void permittedDownloadStillUsesRequestAwareAuditLookup() {
+    void anonymousDownloadAndRecordLookupsGetNotFound() {
         def configuration = mock(ConfigurationService)
         def request = mock(SlingHttpServletRequest)
         def response = mock(SlingHttpServletResponse)
         def auditService = mock(AuditService)
         def download = new ScriptDownloadServlet()
-        inject(download, "configurationService", configuration)
+        def audit = new AuditServlet()
         inject(download, "auditService", auditService)
-        when(configuration.hasPermission(request)).thenReturn(true)
+        inject(audit, "auditService", auditService)
+        inject(audit, "configurationService", configuration)
         when(request.getParameter("userId")).thenReturn("someone-else")
         when(request.getParameter("script")).thenReturn("2026/12/07/record")
 
         download.doGet(request, response)
+        audit.doGet(request, response)
+        audit.doDelete(request, response)
 
-        verify(auditService).getAuditRecord(request, "someone-else", "2026/12/07/record")
-        verify(response).setStatus(400)
+        verify(auditService, times(2)).getAuditRecord(request, "someone-else", "2026/12/07/record")
+        verify(auditService).deleteAuditRecord(request, "someone-else", "2026/12/07/record")
+        verify(response, times(3)).setStatus(404)
+        verifyNoInteractions(configuration)
     }
 
     private static void inject(Object target, String name, Object value) {

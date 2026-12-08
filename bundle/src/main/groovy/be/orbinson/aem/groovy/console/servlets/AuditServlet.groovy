@@ -14,6 +14,7 @@ import org.osgi.service.component.annotations.Reference
 import javax.servlet.Servlet
 
 import static javax.servlet.http.HttpServletResponse.SC_FORBIDDEN
+import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND
 
 @Component(service = Servlet, immediate = true, property = [
         "sling.servlet.paths=/bin/groovyconsole/audit"
@@ -30,15 +31,19 @@ class AuditServlet extends AbstractJsonResponseServlet {
 
     @Override
     protected void doGet(SlingHttpServletRequest request, SlingHttpServletResponse response) {
-        if (configurationService.hasPermission(request)) {
-            def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
-            def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
+        def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
 
-            if (script) {
-                writeJsonResponse(response, auditService.getAuditRecord(request, userId, script) ?: [:])
+        // record lookups are authorised by the audit service
+        if (script) {
+            def auditRecord = auditService.getAuditRecord(request, request.getParameter(GroovyConsoleConstants.USER_ID), script)
+
+            if (auditRecord) {
+                writeJsonResponse(response, auditRecord)
             } else {
-                writeJsonResponse(response, getAuditRecordsData(request))
+                response.status = SC_NOT_FOUND
             }
+        } else if (configurationService.hasPermission(request)) {
+            writeJsonResponse(response, getAuditRecordsData(request))
         } else {
             response.status = SC_FORBIDDEN
         }
@@ -46,15 +51,14 @@ class AuditServlet extends AbstractJsonResponseServlet {
 
     @Override
     protected void doDelete(SlingHttpServletRequest request, SlingHttpServletResponse response) {
-        if (configurationService.hasPermission(request)) {
-            def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
-            def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
+        def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
 
-            if (script) {
-                auditService.deleteAuditRecord(request, userId, script)
-            } else {
-                auditService.deleteAllAuditRecords(request.resourceResolver.userID)
+        if (script) {
+            if (!auditService.deleteAuditRecord(request, request.getParameter(GroovyConsoleConstants.USER_ID), script)) {
+                response.status = SC_NOT_FOUND
             }
+        } else if (configurationService.hasPermission(request)) {
+            auditService.deleteAllAuditRecords(request.resourceResolver.userID)
         } else {
             response.status = SC_FORBIDDEN
         }

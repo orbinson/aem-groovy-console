@@ -143,12 +143,12 @@ class DefaultAuditService implements AuditService {
 
     @Override
     AuditRecord getAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        canAccessAuditRecord(request, userId, relativePath) ? getAuditRecord(userId, relativePath) : null
+        canReadAuditRecord(request, userId, relativePath) ? getAuditRecord(userId, relativePath) : null
     }
 
     @Override
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        if (canAccessAuditRecord(request, userId, relativePath)) {
+        if (canDeleteAuditRecord(request, userId, relativePath)) {
             deleteAuditRecord(userId, relativePath)
             return true
         }
@@ -156,10 +156,8 @@ class DefaultAuditService implements AuditService {
         false
     }
 
-    private boolean canAccessAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        if (configurationService.hasPermission(request) &&
-                validPathSegment(userId) && relativePath &&
-                relativePath.split("/", -1).every { validPathSegment(it) }) {
+    private boolean canReadAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        if (canAccessRecordLocation(request, userId, relativePath)) {
             if (userId == request.resourceResolver.userID) {
                 return true
             }
@@ -168,11 +166,35 @@ class DefaultAuditService implements AuditService {
             }
             return configurationService.displayAllAuditRecords
         }
+
         false
     }
 
-    private static boolean validPathSegment(String segment) {
-        segment && segment != "." && segment != ".." && !segment.contains("/")
+    // deleting is never widened by the display-all setting: own records, or scheduled job records for job managers
+    private boolean canDeleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        if (canAccessRecordLocation(request, userId, relativePath)) {
+            if (userId == request.resourceResolver.userID) {
+                return true
+            }
+            return userId == GroovyConsoleConstants.SYSTEM_USER_NAME && configurationService.hasScheduledJobPermission(request)
+        }
+
+        false
+    }
+
+    private boolean canAccessRecordLocation(SlingHttpServletRequest request, String userId, String relativePath) {
+        configurationService.hasPermission(request) && isInsideUserAuditFolder(userId, relativePath)
+    }
+
+    private static boolean isInsideUserAuditFolder(String userId, String relativePath) {
+        if (userId && relativePath) {
+            def userRoot = "$AUDIT_PATH/$userId".toString()
+            def recordPath = ResourceUtil.normalize("$userRoot/$relativePath")
+
+            return ResourceUtil.normalize(userRoot) == userRoot && recordPath?.startsWith("$userRoot/")
+        }
+
+        false
     }
 
     @Override

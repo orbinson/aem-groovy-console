@@ -49,7 +49,7 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
             if (scheduledJob) {
                 writeJsonResponse(response, scheduledJob.jobProperties)
             } else {
-                writeJsonResponse(response, [data: scheduledJobsData])
+                writeJsonResponse(response, [data: getScheduledJobsData(configurationService.hasPermission(request))])
             }
         } else {
             response.status = SC_FORBIDDEN
@@ -101,8 +101,8 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
         }
     }
 
-    private List<Map> getScheduledJobsData() {
-        def scheduledJobAuditRecords = auditService.allScheduledJobAuditRecords
+    private List<Map> getScheduledJobsData(boolean canDownload) {
+        def scheduledJobAuditRecords = canDownload ? auditService.allScheduledJobAuditRecords : []
 
         jobManager.getScheduledJobs(GroovyConsoleConstants.JOB_TOPIC, 0, null)
                 .collect { scheduledJobInfo ->
@@ -110,6 +110,7 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
                         isAuditRecordForScheduledJob(record, scheduledJobInfo)
                     }
                     def properties = new HashMap<>(scheduledJobInfo.jobProperties)
+                    // the download servlet requires the console permission, so other callers get no link
                     properties.put("downloadUrl", (auditRecords ? auditRecords.last().downloadUrl : null) ?: "")
                     properties.put("scriptPreview", GroovyScriptUtils.getScriptPreview(scheduledJobInfo.jobProperties[SCRIPT] as String))
                     properties.put("nextExecutionDate", scheduledJobInfo.nextScheduledExecution.format(GroovyConsoleConstants.DATE_FORMAT_DISPLAY))

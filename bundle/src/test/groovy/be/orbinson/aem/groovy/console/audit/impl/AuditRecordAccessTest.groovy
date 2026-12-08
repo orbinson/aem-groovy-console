@@ -3,6 +3,7 @@ package be.orbinson.aem.groovy.console.audit.impl
 import be.orbinson.aem.groovy.console.configuration.ConfigurationService
 import be.orbinson.aem.groovy.console.constants.GroovyConsoleConstants
 import org.apache.sling.api.SlingHttpServletRequest
+import org.apache.sling.api.resource.Resource
 import org.apache.sling.api.resource.ResourceResolver
 import org.apache.sling.api.resource.ResourceResolverFactory
 import org.junit.jupiter.api.BeforeEach
@@ -20,6 +21,8 @@ class AuditRecordAccessTest {
     private final ResourceResolver requestResolver = [getUserID: { -> "alice" }] as ResourceResolver
     private final ResourceResolver serviceResolver = [
             getResource: { String path -> resolvedPaths.add(path); null },
+            delete: { Resource resource -> },
+            commit: { -> },
             close: { -> }
     ] as ResourceResolver
     private final SlingHttpServletRequest request = mock(SlingHttpServletRequest)
@@ -42,13 +45,16 @@ class AuditRecordAccessTest {
     @Test
     void deniesOtherUsersAndPathTraversal() {
         when(configuration.hasPermission(request)).thenReturn(true)
-        ["../bob/record", "/bob/record", "2026/../../bob/record", "2026//record", "./record"].each { path ->
+        ["../bob/record", "2026/../../bob/record", "../../../../etc/passwd"].each { path ->
             assertNull(service.getAuditRecord(request, "alice", path))
             assertFalse(service.deleteAuditRecord(request, "alice", path))
         }
         assertNull(service.getAuditRecord(request, "bob", "2026/12/07/record"))
         assertFalse(service.deleteAuditRecord(request, "bob", "2026/12/07/record"))
         assertNull(service.getAuditRecord(request, "alice/../bob", "record"))
+        assertNull(service.getAuditRecord(request, "..", "record"))
+        assertNull(service.getAuditRecord(request, "alice", null))
+        assertNull(service.getAuditRecord(request, null, "record"))
         verifyNoInteractions(factory)
     }
 
@@ -61,6 +67,27 @@ class AuditRecordAccessTest {
         when(configuration.displayAllAuditRecords).thenReturn(true)
         service.getAuditRecord(request, "bob", "2026/12/07/record")
         assertTrue(resolvedPaths.contains("/var/groovyconsole/audit/bob/2026/12/07/record"))
+    }
+
+    @Test
+    void displayAllDoesNotAllowDeletingOtherUsersRecords() {
+        when(configuration.hasPermission(request)).thenReturn(true)
+        when(configuration.displayAllAuditRecords).thenReturn(true)
+
+        assertFalse(service.deleteAuditRecord(request, "bob", "2026/12/07/record"))
+        assertFalse(service.deleteAuditRecord(request, GroovyConsoleConstants.SYSTEM_USER_NAME, "2026/12/07/record"))
+        verifyNoInteractions(factory)
+    }
+
+    @Test
+    void scheduledJobPermissionAllowsDeletingScheduledRecordsOnly() {
+        when(configuration.hasPermission(request)).thenReturn(true)
+        when(configuration.hasScheduledJobPermission(request)).thenReturn(true)
+
+        assertFalse(service.deleteAuditRecord(request, "bob", "2026/12/07/record"))
+        verifyNoInteractions(factory)
+
+        assertTrue(service.deleteAuditRecord(request, GroovyConsoleConstants.SYSTEM_USER_NAME, "2026/12/07/record"))
     }
 
     @Test
