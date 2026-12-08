@@ -47,27 +47,9 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
             def scheduledJob = findScheduledJobById(request)
 
             if (scheduledJob) {
-                // single job
                 writeJsonResponse(response, scheduledJob.jobProperties)
             } else {
-                def scheduledJobAuditRecords = auditService.allScheduledJobAuditRecords
-
-                // list all jobs
-                def scheduledJobs = jobManager.getScheduledJobs(GroovyConsoleConstants.JOB_TOPIC, 0, null)
-                        .collect { scheduledJobInfo ->
-                            def auditRecords = scheduledJobAuditRecords.findAll { record ->
-                                isAuditRecordForScheduledJob(record, scheduledJobInfo)
-                            }
-                            def properties = new HashMap<>(scheduledJobInfo.jobProperties)
-                            properties.put("downloadUrl", (auditRecords ? auditRecords.last().downloadUrl : null) ?: "")
-                            properties.put("scriptPreview", GroovyScriptUtils.getScriptPreview(scheduledJobInfo.jobProperties[SCRIPT] as String))
-                            properties.put("nextExecutionDate", scheduledJobInfo.nextScheduledExecution.format(GroovyConsoleConstants.DATE_FORMAT_DISPLAY))
-
-                            properties
-                        }
-                        .sort { properties -> properties[DATE_CREATED] }
-
-                writeJsonResponse(response, [data: scheduledJobs])
+                writeJsonResponse(response, [data: scheduledJobsData])
             }
         } else {
             response.status = SC_FORBIDDEN
@@ -117,6 +99,24 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
         } else {
             response.status = SC_FORBIDDEN
         }
+    }
+
+    private List<Map> getScheduledJobsData() {
+        def scheduledJobAuditRecords = auditService.allScheduledJobAuditRecords
+
+        jobManager.getScheduledJobs(GroovyConsoleConstants.JOB_TOPIC, 0, null)
+                .collect { scheduledJobInfo ->
+                    def auditRecords = scheduledJobAuditRecords.findAll { record ->
+                        isAuditRecordForScheduledJob(record, scheduledJobInfo)
+                    }
+                    def properties = new HashMap<>(scheduledJobInfo.jobProperties)
+                    properties.put("downloadUrl", (auditRecords ? auditRecords.last().downloadUrl : null) ?: "")
+                    properties.put("scriptPreview", GroovyScriptUtils.getScriptPreview(scheduledJobInfo.jobProperties[SCRIPT] as String))
+                    properties.put("nextExecutionDate", scheduledJobInfo.nextScheduledExecution.format(GroovyConsoleConstants.DATE_FORMAT_DISPLAY))
+
+                    properties
+                }
+                .sort { properties -> properties[DATE_CREATED] }
     }
 
     private ScheduledJobInfo findScheduledJobById(SlingHttpServletRequest request) {
