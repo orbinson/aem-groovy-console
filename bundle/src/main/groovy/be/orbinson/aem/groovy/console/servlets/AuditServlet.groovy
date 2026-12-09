@@ -13,6 +13,9 @@ import org.osgi.service.component.annotations.Reference
 
 import javax.servlet.Servlet
 
+import static javax.servlet.http.HttpServletResponse.SC_FORBIDDEN
+import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND
+
 @Component(service = Servlet, immediate = true, property = [
         "sling.servlet.paths=/bin/groovyconsole/audit"
 ])
@@ -29,24 +32,35 @@ class AuditServlet extends AbstractJsonResponseServlet {
     @Override
     protected void doGet(SlingHttpServletRequest request, SlingHttpServletResponse response) {
         def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
-        def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
 
+        // record lookups are authorised by the audit service
         if (script) {
-            writeJsonResponse(response, auditService.getAuditRecord(userId, script) ?: [:])
-        } else {
+            def auditRecord = auditService.getAuditRecord(request, request.getParameter(GroovyConsoleConstants.USER_ID), script)
+
+            if (auditRecord) {
+                writeJsonResponse(response, auditRecord)
+            } else {
+                response.status = SC_NOT_FOUND
+            }
+        } else if (configurationService.hasPermission(request)) {
             writeJsonResponse(response, getAuditRecordsData(request))
+        } else {
+            response.status = SC_FORBIDDEN
         }
     }
 
     @Override
     protected void doDelete(SlingHttpServletRequest request, SlingHttpServletResponse response) {
         def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
-        def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
 
         if (script) {
-            auditService.deleteAuditRecord(userId, script)
-        } else {
+            if (!auditService.deleteAuditRecord(request, request.getParameter(GroovyConsoleConstants.USER_ID), script)) {
+                response.status = SC_NOT_FOUND
+            }
+        } else if (configurationService.hasPermission(request)) {
             auditService.deleteAllAuditRecords(request.resourceResolver.userID)
+        } else {
+            response.status = SC_FORBIDDEN
         }
     }
 

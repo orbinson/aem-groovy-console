@@ -3,11 +3,15 @@ package be.orbinson.aem.groovy.console.audit.impl
 import be.orbinson.aem.groovy.console.api.context.impl.RequestScriptContext
 import be.orbinson.aem.groovy.console.audit.AuditRecord
 import be.orbinson.aem.groovy.console.audit.AuditService
+import be.orbinson.aem.groovy.console.configuration.ConfigurationService
 import be.orbinson.aem.groovy.console.configuration.impl.DefaultConfigurationService
+import be.orbinson.aem.groovy.console.constants.GroovyConsoleConstants
 import be.orbinson.aem.groovy.console.response.impl.DefaultRunScriptResponse
 import io.wcm.testing.mock.aem.junit5.AemContext
 import io.wcm.testing.mock.aem.junit5.AemContextExtension
 import org.apache.commons.lang3.exception.ExceptionUtils
+import org.apache.sling.api.SlingHttpServletRequest
+import org.apache.sling.api.resource.ResourceResolver
 import org.apache.sling.testing.mock.sling.ResourceResolverType
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -15,6 +19,9 @@ import org.junit.jupiter.api.extension.ExtendWith
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNotNull
+import static org.junit.jupiter.api.Assertions.assertNull
+import static org.mockito.Mockito.mock
+import static org.mockito.Mockito.when
 
 @ExtendWith(AemContextExtension.class)
 class DefaultAuditServiceTest {
@@ -72,6 +79,51 @@ class DefaultAuditServiceTest {
         assertEquals(auditRecord.output, "output")
         assertEquals(auditRecord.exceptionStackTrace, ExceptionUtils.getStackTrace(exception))
 
+    }
+
+    @Test
+    void requestLookupProtectsRealRecordsAndKeepsOwnRecordAccessible() {
+        def request = mock(SlingHttpServletRequest)
+        def resolver = [getUserID: { -> "alice" }] as ResourceResolver
+        when(request.resourceResolver).thenReturn(resolver)
+        def configuration = mock(ConfigurationService)
+        def field = DefaultAuditService.getDeclaredField("configurationService")
+        field.accessible = true
+        field.set(auditService, configuration)
+        when(configuration.hasPermission(request)).thenReturn(true)
+
+        def own = auditService.createAuditRecord(new DefaultRunScriptResponse(
+                userId: "alice", script: "own script", output: "own output"))
+        def other = auditService.createAuditRecord(new DefaultRunScriptResponse(
+                userId: "other-user", script: "private script", output: "private output"))
+
+        assertEquals("own output", auditService.getAuditRecord(request, own.userId, own.relativePath).output)
+        assertNull(auditService.getAuditRecord(request, other.userId, other.relativePath))
+        assertNull(auditService.getAuditRecord(request, own.userId, "../other-user/${other.relativePath}"))
+        when(configuration.displayAllAuditRecords).thenReturn(true)
+        assertEquals("private output", auditService.getAuditRecord(request, other.userId, other.relativePath).output)
+    }
+
+    @Test
+    void displayAllKeepsScheduledJobRecordsOutOfTheGeneralListAndDeleteAllOwnOnly() {
+        def configuration = mock(ConfigurationService)
+        when(configuration.displayAllAuditRecords).thenReturn(true)
+        def field = DefaultAuditService.getDeclaredField("configurationService")
+        field.accessible = true
+        field.set(auditService, configuration)
+        def systemUser = GroovyConsoleConstants.SYSTEM_USER_NAME
+
+        auditService.createAuditRecord(new DefaultRunScriptResponse(userId: "alice", script: "a", output: "a"))
+        auditService.createAuditRecord(new DefaultRunScriptResponse(userId: "bob", script: "b", output: "b"))
+        auditService.createAuditRecord(new DefaultRunScriptResponse(userId: systemUser, script: "job", output: "job"))
+
+        assertEquals(["alice", "bob"], auditService.getAllAuditRecords("alice")*.userId.sort())
+        assertEquals([systemUser], auditService.allScheduledJobAuditRecords*.userId)
+
+        auditService.deleteAllAuditRecords("alice")
+
+        assertEquals(["bob"], auditService.getAllAuditRecords("alice")*.userId)
+        assertEquals([systemUser], auditService.allScheduledJobAuditRecords*.userId)
     }
 
     @Test

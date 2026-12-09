@@ -10,7 +10,7 @@ import org.osgi.service.component.annotations.Reference
 
 import javax.servlet.Servlet
 
-import static javax.servlet.http.HttpServletResponse.SC_BAD_REQUEST
+import static javax.servlet.http.HttpServletResponse.SC_NOT_FOUND
 
 @Component(service = Servlet, immediate = true, property = [
         "sling.servlet.paths=/bin/groovyconsole/download"
@@ -25,7 +25,8 @@ class ScriptDownloadServlet extends SlingSafeMethodsServlet {
         def userId = request.getParameter(GroovyConsoleConstants.USER_ID)
         def script = request.getParameter(GroovyConsoleConstants.SCRIPT)
 
-        def auditRecord = auditService.getAuditRecord(userId, script)
+        // the audit service enforces permission and record ownership
+        def auditRecord = auditService.getAuditRecord(request, userId, script)
 
         if (auditRecord) {
             response.setHeader("Content-Disposition", "attachment; filename=${auditRecord.outputFileName}")
@@ -35,7 +36,7 @@ class ScriptDownloadServlet extends SlingSafeMethodsServlet {
             response.contentLength = auditRecord.output.length()
             response.outputStream.write(auditRecord.output.getBytes(GroovyConsoleConstants.CHARSET))
         } else {
-            response.status = SC_BAD_REQUEST
+            response.status = SC_NOT_FOUND
         }
     }
 }

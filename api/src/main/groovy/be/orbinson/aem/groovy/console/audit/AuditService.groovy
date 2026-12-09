@@ -1,6 +1,7 @@
 package be.orbinson.aem.groovy.console.audit
 
 import be.orbinson.aem.groovy.console.response.RunScriptResponse
+import org.apache.sling.api.SlingHttpServletRequest
 import org.osgi.annotation.versioning.ProviderType
 
 @ProviderType
@@ -59,6 +60,18 @@ interface AuditService {
      * @return audit record or null if none exists
      */
     AuditRecord getAuditRecord(String userId, String relativePath)
+
+    /**
+     * Get a record only if the request has console permission and may access its owner.
+     * Returns null if access is denied or the record does not exist.
+     */
+    AuditRecord getAuditRecord(SlingHttpServletRequest request, String userId, String relativePath)
+
+    /**
+     * Delete a record only if the request may access its owner.
+     * Returns true if deletion was attempted, false if access was denied.
+     */
+    boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath)
 
     /**
      * Get a list of audit records for the given date range.
