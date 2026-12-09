@@ -3,13 +3,17 @@ package be.orbinson.aem.groovy.console.servlets
 import be.orbinson.aem.groovy.console.audit.AuditService
 import be.orbinson.aem.groovy.console.configuration.ConfigurationService
 import org.apache.sling.api.SlingHttpServletRequest
+import be.orbinson.aem.groovy.console.constants.GroovyConsoleConstants
 import org.apache.sling.api.SlingHttpServletResponse
+import org.apache.sling.api.resource.ResourceResolver
 import org.apache.sling.event.jobs.JobManager
 import org.apache.sling.event.jobs.ScheduledJobInfo
 import org.junit.jupiter.api.Test
 
 import javax.servlet.DispatcherType
 
+import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertTrue
 import static org.mockito.Mockito.*
 
@@ -82,6 +86,40 @@ class ServletAccessTest {
         verify(configuration).hasScheduledJobPermission(request)
         verify(configuration, times(2)).hasPermission(request)
         verify(auditService, never()).allScheduledJobAuditRecords
+    }
+
+    @Test
+    void auditListShowsScheduledJobRecordsOnceAndOnlyWithScheduledJobPermission() {
+        def configuration = mock(ConfigurationService)
+        def request = mock(SlingHttpServletRequest)
+        def response = mock(SlingHttpServletResponse)
+        def auditService = mock(AuditService)
+        def audit = new AuditServlet()
+        inject(audit, "configurationService", configuration)
+        inject(audit, "auditService", auditService)
+        when(configuration.hasPermission(request)).thenReturn(true)
+        when(configuration.displayAllAuditRecords).thenReturn(true)
+        when(request.resourceResolver).thenReturn([getUserID: { -> "alice" }] as ResourceResolver)
+        def own = auditRecord("alice")
+        def scheduled = auditRecord(GroovyConsoleConstants.SYSTEM_USER_NAME)
+        when(auditService.getAllAuditRecords("alice")).thenReturn([own])
+        when(auditService.allScheduledJobAuditRecords).thenReturn([scheduled])
+
+        def withoutPermission = new StringWriter()
+        when(response.writer).thenReturn(new PrintWriter(withoutPermission))
+        audit.doGet(request, response)
+
+        when(configuration.hasScheduledJobPermission(request)).thenReturn(true)
+        def withPermission = new StringWriter()
+        when(response.writer).thenReturn(new PrintWriter(withPermission))
+        audit.doGet(request, response)
+
+        assertFalse(withoutPermission.toString().contains(GroovyConsoleConstants.SYSTEM_USER_NAME))
+        assertEquals(1, withPermission.toString().count(GroovyConsoleConstants.SYSTEM_USER_NAME + "\""))
+    }
+
+    private static auditRecord(String userId) {
+        new Expando(userId: userId, date: Calendar.instance, script: "script", jobProperties: [:], relativePath: "2026/12/07/record")
     }
 
     @Test

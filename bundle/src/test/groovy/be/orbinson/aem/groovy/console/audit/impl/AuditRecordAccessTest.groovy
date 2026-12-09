@@ -53,6 +53,8 @@ class AuditRecordAccessTest {
         assertFalse(service.deleteAuditRecord(request, "bob", "2026/12/07/record"))
         assertNull(service.getAuditRecord(request, "alice/../bob", "record"))
         assertNull(service.getAuditRecord(request, "..", "record"))
+        assertNull(service.getAuditRecord(request, "bob/2026", "12/07/record"))
+        assertNull(service.getAuditRecord(request, GroovyConsoleConstants.SYSTEM_USER_NAME + "/2026", "12/07/record"))
         assertNull(service.getAuditRecord(request, "alice", null))
         assertNull(service.getAuditRecord(request, null, "record"))
         verifyNoInteractions(factory)
@@ -88,6 +90,15 @@ class AuditRecordAccessTest {
         verifyNoInteractions(factory)
 
         assertTrue(service.deleteAuditRecord(request, GroovyConsoleConstants.SYSTEM_USER_NAME, "2026/12/07/record"))
+    }
+
+    @Test
+    void scheduledRecordsWithSlashInUserIdAreDeniedWhenAllRecordsAreDisplayed() {
+        when(configuration.hasPermission(request)).thenReturn(true)
+        when(configuration.displayAllAuditRecords).thenReturn(true)
+
+        assertNull(service.getAuditRecord(request, GroovyConsoleConstants.SYSTEM_USER_NAME + "/2026", "12/07/record"))
+        verifyNoInteractions(factory)
     }
 
     @Test

@@ -60,7 +60,8 @@ class DefaultAuditService implements AuditService {
     void deleteAllAuditRecords(String userId) {
         withResourceResolver { ResourceResolver resourceResolver ->
             try {
-                def auditNodePath = getAuditNodePath(userId)
+                // never widened by display-all: callers only clear their own records
+                def auditNodePath = "$AUDIT_PATH/$userId".toString()
                 def auditResource = resourceResolver.getResource(auditNodePath)
 
                 if (auditResource) {
@@ -103,16 +104,24 @@ class DefaultAuditService implements AuditService {
 
     @Override
     List<AuditRecord> getAllAuditRecords(String userId) {
-        def auditNodePath = getAuditNodePath(userId)
-
         withResourceResolver { ResourceResolver resourceResolver ->
-            findAllAuditRecords(resourceResolver, auditNodePath)
+            if (configurationService.displayAllAuditRecords) {
+                // scheduled job records are only listed through getAllScheduledJobAuditRecords
+                def auditResource = resourceResolver.getResource(AUDIT_PATH)
+
+                auditResource ? auditResource.children.findAll { it.name != GroovyConsoleConstants.SYSTEM_USER_NAME }
+                        .collectMany { findAllAuditRecords(resourceResolver, it.path) } : []
+            } else {
+                findAllAuditRecords(resourceResolver, "$AUDIT_PATH/$userId")
+            }
         }
     }
 
     @Override
     List<AuditRecord> getAllScheduledJobAuditRecords() {
-        getAllAuditRecords(GroovyConsoleConstants.SYSTEM_USER_NAME)
+        withResourceResolver { ResourceResolver resourceResolver ->
+            findAllAuditRecords(resourceResolver, "$AUDIT_PATH/${GroovyConsoleConstants.SYSTEM_USER_NAME}")
+        }
     }
 
     @Override
@@ -191,7 +200,9 @@ class DefaultAuditService implements AuditService {
             def userRoot = "$AUDIT_PATH/$userId".toString()
             def recordPath = ResourceUtil.normalize("$userRoot/$relativePath")
 
-            return ResourceUtil.normalize(userRoot) == userRoot && recordPath?.startsWith("$userRoot/")
+            // the user folder must be a direct child of the audit root, so a userId with a slash is rejected
+            return ResourceUtil.normalize(userRoot) == userRoot && ResourceUtil.getParent(userRoot) == AUDIT_PATH &&
+                    recordPath?.startsWith("$userRoot/")
         }
 
         false
@@ -272,10 +283,6 @@ class DefaultAuditService implements AuditService {
         }
 
         resourceResolver.commit()
-    }
-
-    private String getAuditNodePath(String userId) {
-        configurationService.displayAllAuditRecords ? AUDIT_PATH : "$AUDIT_PATH/$userId"
     }
 
     private List<AuditRecord> findAllAuditRecords(ResourceResolver resourceResolver, String auditNodePath) {
