@@ -106,19 +106,12 @@ class DefaultConfigurationService implements ConfigurationService {
         resourceResolverFactory.getServiceResourceResolver(null).withCloseable { resourceResolver ->
             def userManager = resourceResolver.adaptTo(UserManager);
             if (userManager != null) {
-                def principal = request.userPrincipal
-                def authorizable = principal ? userManager.getAuthorizable(principal) : null
+                def user = resourceResolver.adaptTo(UserManager).getAuthorizable(request.userPrincipal) as User
+                def memberOfGroupIds = user.memberOf()*.ID
 
-                if (authorizable instanceof User) {
-                    def user = authorizable as User
-                    def memberOfGroupIds = user.memberOf()*.ID
+                LOG.debug("member of group IDs : {}, allowed group IDs : {}", memberOfGroupIds, groupIds)
 
-                    LOG.debug("member of group IDs : {}, allowed group IDs : {}", memberOfGroupIds, groupIds)
-
-                    user.admin || (groupIds ? memberOfGroupIds.intersect(groupIds as Iterable) : false)
-                } else {
-                    false
-                }
+                user.admin || (groupIds ? memberOfGroupIds.intersect(groupIds as Iterable) : false)
             } else {
                 LOG.debug("UserManager not available, probably in a Sling Based application, falling back to is admin check")
                 return request.getResourceResolver().getUserID() == "admin"
