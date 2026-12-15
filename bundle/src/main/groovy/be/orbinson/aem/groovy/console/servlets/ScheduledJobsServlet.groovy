@@ -55,7 +55,8 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
             // single job
             writeJsonResponse(response, scheduledJob.jobProperties)
         } else {
-            def scheduledJobAuditRecords = auditService.allScheduledJobAuditRecords
+            // the download servlet requires the console permission, so other callers get no download link
+            def scheduledJobAuditRecords = configurationService.hasPermission(request) ? auditService.allScheduledJobAuditRecords : []
 
             // list all jobs
             def scheduledJobs = jobManager.getScheduledJobs(GroovyConsoleConstants.JOB_TOPIC, 0, null)
