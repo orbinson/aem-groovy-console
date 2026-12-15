@@ -3,7 +3,9 @@ package be.orbinson.aem.groovy.console.audit.impl
 import be.orbinson.aem.groovy.console.api.context.impl.RequestScriptContext
 import be.orbinson.aem.groovy.console.audit.AuditRecord
 import be.orbinson.aem.groovy.console.audit.AuditService
+import be.orbinson.aem.groovy.console.configuration.ConfigurationService
 import be.orbinson.aem.groovy.console.configuration.impl.DefaultConfigurationService
+import be.orbinson.aem.groovy.console.constants.GroovyConsoleConstants
 import be.orbinson.aem.groovy.console.response.impl.DefaultRunScriptResponse
 import io.wcm.testing.mock.aem.junit5.AemContext
 import io.wcm.testing.mock.aem.junit5.AemContextExtension
@@ -16,6 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 
 import static org.junit.jupiter.api.Assertions.assertEquals
 import static org.junit.jupiter.api.Assertions.assertNotNull
+import static org.mockito.Mockito.mock
+import static org.mockito.Mockito.when
 
 @ExtendWith(AemContextExtension.class)
 class DefaultAuditServiceTest {
@@ -74,6 +78,28 @@ class DefaultAuditServiceTest {
         assertEquals(auditRecord.output, "output")
         assertEquals(auditRecord.exceptionStackTrace, ExceptionUtils.getStackTrace(exception))
 
+    }
+
+    @Test
+    void displayAllKeepsScheduledJobRecordsOutOfTheGeneralListAndDeleteAllOwnOnly() {
+        def configuration = mock(ConfigurationService)
+        when(configuration.displayAllAuditRecords).thenReturn(true)
+        def field = DefaultAuditService.getDeclaredField("configurationService")
+        field.accessible = true
+        field.set(auditService, configuration)
+        def systemUser = GroovyConsoleConstants.SYSTEM_USER_NAME
+
+        auditService.createAuditRecord(new DefaultRunScriptResponse(userId: "alice", script: "a", output: "a"))
+        auditService.createAuditRecord(new DefaultRunScriptResponse(userId: "bob", script: "b", output: "b"))
+        auditService.createAuditRecord(new DefaultRunScriptResponse(userId: systemUser, script: "job", output: "job"))
+
+        assertEquals(["alice", "bob"], auditService.getAllAuditRecords("alice")*.userId.sort())
+        assertEquals([systemUser], auditService.allScheduledJobAuditRecords*.userId)
+
+        auditService.deleteAllAuditRecords("alice")
+
+        assertEquals(["bob"], auditService.getAllAuditRecords("alice")*.userId)
+        assertEquals([systemUser], auditService.allScheduledJobAuditRecords*.userId)
     }
 
     @Test
