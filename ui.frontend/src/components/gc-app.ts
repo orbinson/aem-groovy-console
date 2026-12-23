@@ -456,7 +456,6 @@ export class GcApp extends LitElement {
 
   protected render() {
     const { colorScheme, toast } = this.store.state;
-    const showJobsRail = config.hasScheduledJobPermission || config.activeJobs.length > 0;
     // default: editor gets ~72% of the workspace height; persisted px size wins
     const persistedSplit = persistence.getSplitterPosition();
     const primarySize = persistedSplit ? `${persistedSplit}px` : '72%';
@@ -481,7 +480,7 @@ export class GcApp extends LitElement {
                     </button>
                   `
                 : nothing}
-              ${showJobsRail
+              ${config.hasScheduledJobPermission
                 ? html`
                     <button
                       class="gc-rail-button ${this.activeDrawer === 'jobs' ? 'is-active' : ''}"

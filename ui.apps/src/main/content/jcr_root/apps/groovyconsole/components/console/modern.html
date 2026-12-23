@@ -1,3 +1,6 @@
+<sly data-sly-use.access="be.orbinson.aem.groovy.console.components.ConsoleAccess"></sly>
+<sly data-sly-test="${!access.allowed}" data-sly-include="no-access.html"></sly>
+<sly data-sly-test="${access.allowed}">
 <!DOCTYPE html>
 <html lang="en"
       data-sly-use.config="be.orbinson.aem.groovy.console.components.ModernConsoleConfig">
@@ -13,3 +16,4 @@
 <script type="module" src="${config.scriptSrc @ context='unsafe'}"></script>
 </body>
 </html>
+</sly>

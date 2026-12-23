@@ -33,6 +33,8 @@ class GroovyConsoleServiceIT {
 
     // Users and groups created via repoinit in groovyconsole-it.json feature model
     private static final String UNPRIVILEGED_USER = "it-test-unprivileged";
+    /** Can read the console page, but is in none of the allowed groups. */
+    private static final String READER_USER = "it-test-reader";
     private static final String CLOUD_USER = "it-test-cloud-user";
     private static final String TEST_PASSWORD = "ItTest1234";
 
@@ -288,6 +290,25 @@ class GroovyConsoleServiceIT {
         assertNotNull(response, "Could not get response from API");
         assertEquals("", response.get("exceptionStackTrace").getAsString());
         assertEquals("cloud-access-granted", response.get("result").getAsString());
+    }
+
+    @Test
+    void testReaderWithoutAllowedGroupGetsNoAccessPage() throws Exception {
+        for (String page : new String[]{"groovyconsole", "groovyconsole.classic", "groovyconsole.modern"}) {
+            assertNoAccessPage("/apps/" + page + ".html", READER_USER, TEST_PASSWORD);
+        }
+    }
+
+    private static void assertNoAccessPage(String path, String user, String password) throws IOException {
+        HttpGet get = new HttpGet(BASE_URL + path);
+        get.addHeader("Authorization", "Basic " + Base64.encodeBase64String(
+                (user + ":" + password).getBytes(StandardCharsets.UTF_8)));
+
+        try (CloseableHttpResponse response = httpClient.execute(get)) {
+            String body = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            assertEquals(403, response.getStatusLine().getStatusCode(), body);
+            assertTrue(body.contains("groovyconsole-no-access"), body);
+        }
     }
 
     private static JsonObject doGet(String path) throws IOException {

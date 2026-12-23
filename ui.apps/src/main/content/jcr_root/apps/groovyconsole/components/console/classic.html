@@ -1,3 +1,6 @@
+<sly data-sly-use.access="be.orbinson.aem.groovy.console.components.ConsoleAccess"></sly>
+<sly data-sly-test="${!access.allowed}" data-sly-include="no-access.html"></sly>
+<sly data-sly-test="${access.allowed}">
 <!DOCTYPE HTML>
 <html lang="en">
 <head>
@@ -6,3 +9,4 @@
 </head>
 <body data-sly-include="body.html"></body>
 </html>
+</sly>

@@ -48,7 +48,8 @@ class ModernConsoleConfig {
         def script = request.getParameter(SCRIPT)
         def auditRecord = script ? auditService.getAuditRecord(request, userId, script) : null
 
-        def activeJobs = groovyConsoleService.activeJobs.collect { activeJob ->
+        def hasScheduledJobPermission = configurationService.hasScheduledJobPermission(request)
+        def activeJobs = (hasScheduledJobPermission ? groovyConsoleService.activeJobs : []).collect { activeJob ->
             [
                     id         : activeJob.id,
                     title      : activeJob.title,
@@ -61,7 +62,7 @@ class ModernConsoleConfig {
         new JsonBuilder([
                 contextPath                : request.contextPath,
                 aem                        : aemDetector != null,
-                hasScheduledJobPermission  : configurationService.hasScheduledJobPermission(request),
+                hasScheduledJobPermission  : hasScheduledJobPermission,
                 auditEnabled               : !configurationService.auditDisabled,
                 distributedExecutionEnabled: configurationService.distributedExecutionEnabled,
                 emailEnabled               : configurationService.emailEnabled,

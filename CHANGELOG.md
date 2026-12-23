@@ -72,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bumped exported API package versions to 20.0.0.
 - The classic UI now also works on plain Sling — its Open/Save dialogs no longer depend on AEM-only client libraries.
 - Requesting, downloading or deleting an audit record that does not exist or is not accessible now returns `404`.
+- The console page answers with a "no access" page (`403`) for users that are in neither the script execution nor the
+  scheduled jobs allowed groups. Previously they got a console in which every action was refused.
 
 ### Security
 
@@ -82,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   enabled, and record lookups can no longer escape the owner's audit folder [#111](https://github.com/orbinson/aem-groovy-console/pull/111).
 - `auditDisplayAll` only widens reading: users can delete their own audit records (and scheduled-job records with the
   scheduled-job permission), and "Delete All" only clears the caller's own records.
+- Active jobs are only listed on the console page for users with the scheduled-job permission.
 
 ### Fixed
 

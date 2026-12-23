@@ -52,7 +52,7 @@ class Body {
     }
 
     boolean isHasActiveJobs() {
-        groovyConsoleService.activeJobs
+        hasScheduledJobPermission && groovyConsoleService.activeJobs
     }
 
     boolean isAuditEnabled() {
