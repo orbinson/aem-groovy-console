@@ -69,7 +69,7 @@ interface AuditService {
 
     /**
      * Delete a record only if the request may access its owner.
-     * Returns true if deletion was attempted, false if access was denied.
+     * Returns true if the record was deleted, false if access was denied or the record does not exist.
      */
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath)
 

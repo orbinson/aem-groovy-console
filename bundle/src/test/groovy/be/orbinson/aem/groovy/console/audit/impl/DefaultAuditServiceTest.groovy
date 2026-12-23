@@ -18,8 +18,10 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
 import static org.junit.jupiter.api.Assertions.assertEquals
+import static org.junit.jupiter.api.Assertions.assertFalse
 import static org.junit.jupiter.api.Assertions.assertNotNull
 import static org.junit.jupiter.api.Assertions.assertNull
+import static org.junit.jupiter.api.Assertions.assertTrue
 import static org.mockito.Mockito.mock
 import static org.mockito.Mockito.when
 
@@ -124,6 +126,21 @@ class DefaultAuditServiceTest {
 
         assertEquals(["bob"], auditService.getAllAuditRecords("alice")*.userId)
         assertEquals([systemUser], auditService.allScheduledJobAuditRecords*.userId)
+    }
+
+    @Test
+    void deletingOwnRecordTwiceReportsItMissingTheSecondTime() {
+        def request = mock(SlingHttpServletRequest)
+        when(request.resourceResolver).thenReturn([getUserID: { -> "alice" }] as ResourceResolver)
+        def configuration = mock(ConfigurationService)
+        when(configuration.hasPermission(request)).thenReturn(true)
+        def field = DefaultAuditService.getDeclaredField("configurationService")
+        field.accessible = true
+        field.set(auditService, configuration)
+        def own = auditService.createAuditRecord(new DefaultRunScriptResponse(userId: "alice", script: "a", output: "a", runningTime: "1"))
+
+        assertTrue(auditService.deleteAuditRecord(request, "alice", own.relativePath))
+        assertFalse(auditService.deleteAuditRecord(request, "alice", own.relativePath))
     }
 
     @Test

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Enforce the console permission on the audit, download, save and services endpoints and the scheduled-job permission on
+  listing jobs. Previously these endpoints could be used without it, exposing other users' audit records
+  [#110](https://github.com/orbinson/aem-groovy-console/pull/110).
+- Audit records of scheduled jobs are only visible with the scheduled-job permission, also when `auditDisplayAll` is
+  enabled, and record lookups can no longer escape the owner's audit folder [#110](https://github.com/orbinson/aem-groovy-console/pull/110).
+- `auditDisplayAll` only widens reading: users can delete their own audit records (and scheduled-job records with the
+  scheduled-job permission), and "Delete All" only clears the caller's own records.
+
+### Changed
+
+- Requesting, downloading or deleting an audit record that does not exist or is not accessible now returns `404`.
+
 ## [19.2.1] - 2026-11-20
 
 ### Fixed
