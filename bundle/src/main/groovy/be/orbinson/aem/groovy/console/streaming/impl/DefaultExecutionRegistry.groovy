@@ -28,7 +28,8 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     @Reference
     private GroovyConsoleService groovyConsoleService
 
-    private final Map<String, Execution> executions = new ConcurrentHashMap<>()
+    /** Static: OSGi startup churn can leave the run and stream servlets holding different instances of this service. */
+    private static final Map<String, Execution> EXECUTIONS = new ConcurrentHashMap<>()
 
     private volatile ExecutorService executor
 
@@ -43,7 +44,6 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     @Deactivate
     void deactivate() {
         executor?.shutdownNow()
-        executions.clear()
     }
 
     private ExecutorService executor() {
@@ -68,7 +68,7 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
         def executionId = UUID.randomUUID().toString()
         def execution = new Execution(scriptContext: scriptContext)
 
-        executions[executionId] = execution
+        EXECUTIONS[executionId] = execution
 
         executor().submit {
             def start = System.currentTimeMillis()
@@ -103,7 +103,7 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
 
     @Override
     Map<String, Object> poll(String executionId, int offset) {
-        def execution = executions[executionId]
+        def execution = EXECUTIONS[executionId]
 
         if (!execution) {
             return null
@@ -128,7 +128,7 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     private void evictExpired() {
         def now = System.currentTimeMillis()
 
-        executions.entrySet().removeAll { entry ->
+        EXECUTIONS.entrySet().removeAll { entry ->
             def execution = entry.value
             def finishedAt = execution.finishedAt.get()
 
