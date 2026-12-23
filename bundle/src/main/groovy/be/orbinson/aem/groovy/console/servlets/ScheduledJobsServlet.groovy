@@ -43,30 +43,16 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
     @Override
     protected void doGet(SlingHttpServletRequest request, SlingHttpServletResponse response)
             throws ServletException, IOException {
-        def scheduledJob = findScheduledJobById(request)
+        if (configurationService.hasScheduledJobPermission(request)) {
+            def scheduledJob = findScheduledJobById(request)
 
-        if (scheduledJob) {
-            // single job
-            writeJsonResponse(response, scheduledJob.jobProperties)
+            if (scheduledJob) {
+                writeJsonResponse(response, scheduledJob.jobProperties)
+            } else {
+                writeJsonResponse(response, [data: getScheduledJobsData(configurationService.hasPermission(request))])
+            }
         } else {
-            def scheduledJobAuditRecords = auditService.allScheduledJobAuditRecords
-
-            // list all jobs
-            def scheduledJobs = jobManager.getScheduledJobs(GroovyConsoleConstants.JOB_TOPIC, 0, null)
-                    .collect { scheduledJobInfo ->
-                        def auditRecords = scheduledJobAuditRecords.findAll { record ->
-                            isAuditRecordForScheduledJob(record, scheduledJobInfo)
-                        }
-                        def properties = new HashMap<>(scheduledJobInfo.jobProperties)
-                        properties.put("downloadUrl", (auditRecords ? auditRecords.last().downloadUrl : null) ?: "")
-                        properties.put("scriptPreview", GroovyScriptUtils.getScriptPreview(scheduledJobInfo.jobProperties[SCRIPT] as String))
-                        properties.put("nextExecutionDate", scheduledJobInfo.nextScheduledExecution.format(GroovyConsoleConstants.DATE_FORMAT_DISPLAY))
-
-                        properties
-                    }
-                    .sort { properties -> properties[DATE_CREATED] }
-
-            writeJsonResponse(response, [data: scheduledJobs])
+            response.status = SC_FORBIDDEN
         }
     }
 
@@ -113,6 +99,25 @@ class ScheduledJobsServlet extends AbstractJsonResponseServlet {
         } else {
             response.status = SC_FORBIDDEN
         }
+    }
+
+    private List<Map> getScheduledJobsData(boolean canDownload) {
+        def scheduledJobAuditRecords = canDownload ? auditService.allScheduledJobAuditRecords : []
+
+        jobManager.getScheduledJobs(GroovyConsoleConstants.JOB_TOPIC, 0, null)
+                .collect { scheduledJobInfo ->
+                    def auditRecords = scheduledJobAuditRecords.findAll { record ->
+                        isAuditRecordForScheduledJob(record, scheduledJobInfo)
+                    }
+                    def properties = new HashMap<>(scheduledJobInfo.jobProperties)
+                    // the download servlet requires the console permission, so other callers get no link
+                    properties.put("downloadUrl", (auditRecords ? auditRecords.last().downloadUrl : null) ?: "")
+                    properties.put("scriptPreview", GroovyScriptUtils.getScriptPreview(scheduledJobInfo.jobProperties[SCRIPT] as String))
+                    properties.put("nextExecutionDate", scheduledJobInfo.nextScheduledExecution.format(GroovyConsoleConstants.DATE_FORMAT_DISPLAY))
+
+                    properties
+                }
+                .sort { properties -> properties[DATE_CREATED] }
     }
 
     private ScheduledJobInfo findScheduledJobById(SlingHttpServletRequest request) {
