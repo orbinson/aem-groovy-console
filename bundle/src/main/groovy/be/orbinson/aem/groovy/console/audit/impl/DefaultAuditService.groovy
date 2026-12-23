@@ -60,7 +60,8 @@ class DefaultAuditService implements AuditService {
     void deleteAllAuditRecords(String userId) {
         withResourceResolver { ResourceResolver resourceResolver ->
             try {
-                def auditNodePath = getAuditNodePath(userId)
+                // never widened by display-all: callers only clear their own records
+                def auditNodePath = "$AUDIT_PATH/$userId".toString()
                 def auditResource = resourceResolver.getResource(auditNodePath)
 
                 if (auditResource) {
@@ -84,15 +85,27 @@ class DefaultAuditService implements AuditService {
 
     @Override
     void deleteAuditRecord(String userId, String relativePath) {
+        deleteAuditRecordIfExists(userId, relativePath)
+    }
+
+    private boolean deleteAuditRecordIfExists(String userId, String relativePath) {
         withResourceResolver { ResourceResolver resourceResolver ->
             try {
                 def auditRecordResource = resourceResolver.getResource("$AUDIT_PATH/$userId/$relativePath")
 
-                resourceResolver.delete(auditRecordResource)
+                if (auditRecordResource) {
+                    resourceResolver.delete(auditRecordResource)
 
-                LOG.debug("deleted audit record for user : {} at relative path : {}", userId, relativePath)
+                    LOG.debug("deleted audit record for user : {} at relative path : {}", userId, relativePath)
 
-                resourceResolver.commit()
+                    resourceResolver.commit()
+
+                    true
+                } else {
+                    LOG.debug("audit record not found for user : {} at relative path : {}", userId, relativePath)
+
+                    false
+                }
             } catch (PersistenceException e) {
                 LOG.error("error deleting audit record", e)
 
@@ -103,16 +116,24 @@ class DefaultAuditService implements AuditService {
 
     @Override
     List<AuditRecord> getAllAuditRecords(String userId) {
-        def auditNodePath = getAuditNodePath(userId)
-
         withResourceResolver { ResourceResolver resourceResolver ->
-            findAllAuditRecords(resourceResolver, auditNodePath)
+            if (configurationService.displayAllAuditRecords) {
+                // scheduled job records are only listed through getAllScheduledJobAuditRecords
+                def auditResource = resourceResolver.getResource(AUDIT_PATH)
+
+                auditResource ? auditResource.children.findAll { it.name != GroovyConsoleConstants.SYSTEM_USER_NAME }
+                        .collectMany { findAllAuditRecords(resourceResolver, it.path) } : []
+            } else {
+                findAllAuditRecords(resourceResolver, "$AUDIT_PATH/$userId")
+            }
         }
     }
 
     @Override
     List<AuditRecord> getAllScheduledJobAuditRecords() {
-        getAllAuditRecords(GroovyConsoleConstants.SYSTEM_USER_NAME)
+        withResourceResolver { ResourceResolver resourceResolver ->
+            findAllAuditRecords(resourceResolver, "$AUDIT_PATH/${GroovyConsoleConstants.SYSTEM_USER_NAME}")
+        }
     }
 
     @Override
@@ -143,41 +164,55 @@ class DefaultAuditService implements AuditService {
 
     @Override
     AuditRecord getAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        canAccessAuditRecord(request, userId) ? getAuditRecord(userId, relativePath) : null
+        canReadAuditRecord(request, userId, relativePath) ? getAuditRecord(userId, relativePath) : null
     }
 
     @Override
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        if (!canAccessAuditRecord(request, userId)) {
-            return false
-        }
-
-        deleteAuditRecord(userId, relativePath)
-
-        true
+        canDeleteAuditRecord(request, userId, relativePath) && deleteAuditRecordIfExists(userId, relativePath)
     }
 
-    /**
-     * Ownership rule for a single audit record. Audit records are stored under and read via the console's
-     * {@code jcr:all} service user, so access must be enforced here — otherwise any console user could read or delete
-     * another user's records by supplying their user ID. Allowed for: the requesting user's own records,
-     * scheduled-job records when the scheduled-job permission is held, or any record when "display all audit records"
-     * is enabled. Always requires the console permission.
-     */
-    private boolean canAccessAuditRecord(SlingHttpServletRequest request, String recordUserId) {
-        if (!configurationService.hasPermission(request)) {
-            return false
+    private boolean canReadAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        if (canAccessRecordLocation(request, userId, relativePath)) {
+            if (userId == request.resourceResolver.userID) {
+                return true
+            }
+            if (userId == GroovyConsoleConstants.SYSTEM_USER_NAME) {
+                return configurationService.hasScheduledJobPermission(request)
+            }
+            return configurationService.displayAllAuditRecords
         }
 
-        if (recordUserId && recordUserId == request.resourceResolver.userID) {
-            return true
+        false
+    }
+
+    // deleting is never widened by the display-all setting: own records, or scheduled job records for job managers
+    private boolean canDeleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
+        if (canAccessRecordLocation(request, userId, relativePath)) {
+            if (userId == request.resourceResolver.userID) {
+                return true
+            }
+            return userId == GroovyConsoleConstants.SYSTEM_USER_NAME && configurationService.hasScheduledJobPermission(request)
         }
 
-        if (recordUserId == GroovyConsoleConstants.SYSTEM_USER_NAME) {
-            return configurationService.hasScheduledJobPermission(request)
+        false
+    }
+
+    private boolean canAccessRecordLocation(SlingHttpServletRequest request, String userId, String relativePath) {
+        configurationService.hasPermission(request) && isInsideUserAuditFolder(userId, relativePath)
+    }
+
+    private static boolean isInsideUserAuditFolder(String userId, String relativePath) {
+        if (userId && relativePath) {
+            def userRoot = "$AUDIT_PATH/$userId".toString()
+            def recordPath = ResourceUtil.normalize("$userRoot/$relativePath")
+
+            // the user folder must be a direct child of the audit root, so a userId with a slash is rejected
+            return ResourceUtil.normalize(userRoot) == userRoot && ResourceUtil.getParent(userRoot) == AUDIT_PATH &&
+                    recordPath?.startsWith("$userRoot/")
         }
 
-        configurationService.displayAllAuditRecords
+        false
     }
 
     @Override
@@ -255,10 +290,6 @@ class DefaultAuditService implements AuditService {
         }
 
         resourceResolver.commit()
-    }
-
-    private String getAuditNodePath(String userId) {
-        configurationService.displayAllAuditRecords ? AUDIT_PATH : "$AUDIT_PATH/$userId"
     }
 
     private List<AuditRecord> findAllAuditRecords(ResourceResolver resourceResolver, String auditNodePath) {

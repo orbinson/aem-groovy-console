@@ -64,9 +64,10 @@ interface AuditService {
     /**
      * Get an audit record for a request, enforcing access control: the record is returned only when the requesting
      * user is allowed to see it (their own record, a scheduled-job record when they hold the scheduled-job
-     * permission, or any record when "display all audit records" is enabled — and always requiring the console
-     * permission). Returns {@code null} when the record does not exist or the user may not access it, so callers
-     * cannot read another user's records by supplying a different user ID.
+     * permission, or any other user's record when "display all audit records" is enabled — and always requiring the
+     * console permission). The record path must stay inside the owner's audit folder. Returns {@code null} when the
+     * record does not exist or the user may not access it, so callers cannot read another user's records by
+     * supplying a different user ID.
      *
      * @param request current request
      * @param userId user that owns the audit record
@@ -76,13 +77,14 @@ interface AuditService {
     AuditRecord getAuditRecord(SlingHttpServletRequest request, String userId, String relativePath)
 
     /**
-     * Delete an audit record for a request, enforcing the same access control as
-     * {@link #getAuditRecord(SlingHttpServletRequest, String, String)}. No-op when the user may not access the record.
+     * Delete an audit record for a request. Always requires the console permission, and is limited to the requesting
+     * user's own records plus scheduled-job records when they hold the scheduled-job permission. Unlike reading, it is
+     * never widened by "display all audit records". No-op when the user may not delete the record.
      *
      * @param request current request
      * @param userId user that owns the audit record
      * @param relativePath relative path to audit record from parent audit node
-     * @return true if the record was accessible and deletion was attempted, false if access was denied
+     * @return true if the record was deleted, false if access was denied or the record does not exist
      */
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath)
 

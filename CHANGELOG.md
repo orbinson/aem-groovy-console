@@ -71,12 +71,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING:** Dropped Java 8 support — the minimum is now Java 11 (required by Groovy 5.x).
 - Bumped exported API package versions to 20.0.0.
 - The classic UI now also works on plain Sling — its Open/Save dialogs no longer depend on AEM-only client libraries.
+- Requesting, downloading or deleting an audit record that does not exist or is not accessible now returns `404`.
 
 ### Security
 
 - Hardened access control across the audit, script save/download, scheduled-jobs and services endpoints: the console
   permission is now enforced consistently, and users can only read or delete their own audit records. Previously an
   authenticated user could access another user's records.
+- Audit records of scheduled jobs are only visible with the scheduled-job permission, also when `auditDisplayAll` is
+  enabled, and record lookups can no longer escape the owner's audit folder [#111](https://github.com/orbinson/aem-groovy-console/pull/111).
+- `auditDisplayAll` only widens reading: users can delete their own audit records (and scheduled-job records with the
+  scheduled-job permission), and "Delete All" only clears the caller's own records.
 
 ### Fixed
 
