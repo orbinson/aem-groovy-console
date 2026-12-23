@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Active jobs are only listed on the console page for users with the scheduled-job permission.
+
+### Changed
+
+- The console page answers with a "no access" page (`403`) for users that are in neither the script execution nor the
+  scheduled jobs allowed groups. Previously they got a console in which every action was refused.
+
 ## [19.2.2] - 2026-12-23
 
 ### Security

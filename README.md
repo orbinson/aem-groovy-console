@@ -124,6 +124,9 @@ To check the OSGi configuration navigate to
 the [Groovy Console Configuration Service](http://localhost:4502/system/console/configMgr/be.orbinson.aem.groovy.console.configuration.impl.DefaultConfigurationService)
 OSGi configuration page.
 
+Users that are in neither the script execution nor the scheduled jobs allowed groups get a "no access" page instead of the
+console.
+
 | Property                        | Description                                                                                                                       | Default Value |
 |---------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|---------------|
 | Email Enabled?                  | Check to enable email notification on completion of script execution.                                                             | `false`       |
