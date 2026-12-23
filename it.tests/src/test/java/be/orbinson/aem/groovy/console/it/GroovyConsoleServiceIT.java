@@ -247,6 +247,33 @@ class GroovyConsoleServiceIT {
         assertEquals("1", response.get("result").getAsString());
     }
 
+    @Test
+    void testNonPrivilegedUserGetsNoAccessPage() throws Exception {
+        JsonObject created = executeScript("def users = session.userManager\n"
+                + "if (!users.getAuthorizable('it-test-no-access')) {\n"
+                + "    def user = users.createUser('it-test-no-access', 'ItTest1234')\n"
+                + "    // without read access Sling answers with a 404 before the page is reached\n"
+                + "    org.apache.jackrabbit.commons.jackrabbit.authorization.AccessControlUtils.addAccessControlEntry("
+                + "session, '/apps', user.principal, ['jcr:read'] as String[], true)\n"
+                + "    session.save()\n"
+                + "}");
+        assertEquals("", created.get("exceptionStackTrace").getAsString());
+
+        assertNoAccessPage("/apps/groovyconsole.html", "it-test-no-access", "ItTest1234");
+    }
+
+    private static void assertNoAccessPage(String path, String user, String password) throws IOException {
+        HttpGet get = new HttpGet(BASE_URL + path);
+        get.addHeader("Authorization", "Basic " + Base64.encodeBase64String(
+                (user + ":" + password).getBytes(StandardCharsets.UTF_8)));
+
+        try (CloseableHttpResponse response = httpClient.execute(get)) {
+            String body = EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8);
+            assertEquals(403, response.getStatusLine().getStatusCode(), body);
+            assertTrue(body.contains("groovyconsole-no-access"), body);
+        }
+    }
+
     private static JsonObject doGet(String path) throws IOException {
         HttpGet get = new HttpGet(BASE_URL + path);
         get.addHeader("Authorization", AUTH_HEADER);
