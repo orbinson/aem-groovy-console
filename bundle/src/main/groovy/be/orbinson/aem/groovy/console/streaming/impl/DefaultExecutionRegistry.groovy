@@ -28,27 +28,36 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     @Reference
     private GroovyConsoleService groovyConsoleService
 
-    /** Static: OSGi startup churn can leave the run and stream servlets holding different instances of this service. */
-    private static final Map<String, Execution> EXECUTIONS = new ConcurrentHashMap<>()
+    private final Map<String, Execution> executions = new ConcurrentHashMap<>()
 
     private volatile ExecutorService executor
 
     /** Private monitor, so callers cannot block executor() by locking the service itself. */
     private final Object executorLock = new Object()
 
+    /** Tells instances apart in the log: pollers have been seen on another instance than the one running the script. */
+    private final String instanceId = Integer.toHexString(System.identityHashCode(this))
+
     @Activate
     void activate() {
+        LOG.info("activating execution registry {}", instanceId)
+
         executor = Executors.newCachedThreadPool()
     }
 
     @Deactivate
     void deactivate() {
+        LOG.info("deactivating execution registry {} with {} execution(s)", instanceId, executions.size())
+
         executor?.shutdownNow()
+        executions.clear()
     }
 
     private ExecutorService executor() {
         synchronized (executorLock) {
             if (executor == null || executor.shutdown) {
+                LOG.warn("execution registry {} is used while not active", instanceId)
+
                 executor = Executors.newCachedThreadPool()
             }
 
@@ -68,7 +77,7 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
         def executionId = UUID.randomUUID().toString()
         def execution = new Execution(scriptContext: scriptContext)
 
-        EXECUTIONS[executionId] = execution
+        executions[executionId] = execution
 
         executor().submit {
             def start = System.currentTimeMillis()
@@ -96,16 +105,19 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
             }
         }
 
-        LOG.debug("started async script execution : {}", executionId)
+        LOG.info("started async script execution {} on registry {}", executionId, instanceId)
 
         executionId
     }
 
     @Override
     Map<String, Object> poll(String executionId, int offset) {
-        def execution = EXECUTIONS[executionId]
+        def execution = executions[executionId]
 
         if (!execution) {
+            LOG.warn("unknown execution requested from registry {}, which holds {} execution(s)", instanceId,
+                    executions.size())
+
             return null
         }
 
@@ -128,7 +140,7 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     private void evictExpired() {
         def now = System.currentTimeMillis()
 
-        EXECUTIONS.entrySet().removeAll { entry ->
+        executions.entrySet().removeAll { entry ->
             def execution = entry.value
             def finishedAt = execution.finishedAt.get()
 
