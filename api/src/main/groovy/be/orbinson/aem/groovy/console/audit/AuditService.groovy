@@ -84,7 +84,7 @@ interface AuditService {
      * @param request current request
      * @param userId user that owns the audit record
      * @param relativePath relative path to audit record from parent audit node
-     * @return true if the record was accessible and deletion was attempted, false if access was denied
+     * @return true if the record was deleted, false if access was denied or the record does not exist
      */
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath)
 

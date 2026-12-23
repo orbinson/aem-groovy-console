@@ -89,7 +89,9 @@ class AuditRecordAccessTest {
         assertFalse(service.deleteAuditRecord(request, "bob", "2026/12/07/record"))
         verifyNoInteractions(factory)
 
-        assertTrue(service.deleteAuditRecord(request, GroovyConsoleConstants.SYSTEM_USER_NAME, "2026/12/07/record"))
+        def systemUser = GroovyConsoleConstants.SYSTEM_USER_NAME
+        service.deleteAuditRecord(request, systemUser, "2026/12/07/record")
+        assertTrue(resolvedPaths.contains("/var/groovyconsole/audit/$systemUser/2026/12/07/record".toString()))
     }
 
     @Test

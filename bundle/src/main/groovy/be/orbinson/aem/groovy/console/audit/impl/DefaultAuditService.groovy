@@ -85,15 +85,27 @@ class DefaultAuditService implements AuditService {
 
     @Override
     void deleteAuditRecord(String userId, String relativePath) {
+        deleteAuditRecordIfExists(userId, relativePath)
+    }
+
+    private boolean deleteAuditRecordIfExists(String userId, String relativePath) {
         withResourceResolver { ResourceResolver resourceResolver ->
             try {
                 def auditRecordResource = resourceResolver.getResource("$AUDIT_PATH/$userId/$relativePath")
 
-                resourceResolver.delete(auditRecordResource)
+                if (auditRecordResource) {
+                    resourceResolver.delete(auditRecordResource)
 
-                LOG.debug("deleted audit record for user : {} at relative path : {}", userId, relativePath)
+                    LOG.debug("deleted audit record for user : {} at relative path : {}", userId, relativePath)
 
-                resourceResolver.commit()
+                    resourceResolver.commit()
+
+                    true
+                } else {
+                    LOG.debug("audit record not found for user : {} at relative path : {}", userId, relativePath)
+
+                    false
+                }
             } catch (PersistenceException e) {
                 LOG.error("error deleting audit record", e)
 
@@ -157,12 +169,7 @@ class DefaultAuditService implements AuditService {
 
     @Override
     boolean deleteAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
-        if (canDeleteAuditRecord(request, userId, relativePath)) {
-            deleteAuditRecord(userId, relativePath)
-            return true
-        }
-
-        false
+        canDeleteAuditRecord(request, userId, relativePath) && deleteAuditRecordIfExists(userId, relativePath)
     }
 
     private boolean canReadAuditRecord(SlingHttpServletRequest request, String userId, String relativePath) {
