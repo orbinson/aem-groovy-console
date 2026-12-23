@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [19.2.2] - 2026-12-23
+
 ### Security
 
 - Enforce the console permission on the audit, download, save and services endpoints and the scheduled-job permission on
@@ -189,7 +191,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Last version released by [CID15](https://github.com/CID15/aem-groovy-console)
 
-[unreleased]: https://github.com/orbinson/aem-groovy-console/compare/19.2.1...HEAD
+[unreleased]: https://github.com/orbinson/aem-groovy-console/compare/19.2.2...HEAD
+[19.2.2]: https://github.com/orbinson/aem-groovy-console/compare/19.2.1...19.2.2
 [19.2.1]: https://github.com/orbinson/aem-groovy-console/compare/19.2.0...19.2.1
 [19.2.0]: https://github.com/orbinson/aem-groovy-console/compare/19.1.0...19.2.0
 [19.1.0]: https://github.com/orbinson/aem-groovy-console/compare/19.0.9...19.1.0
