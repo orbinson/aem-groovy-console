@@ -52,7 +52,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: failure-logs
-          path: it.tests/target/launchers/model/logs/*
+          path: |
+            it.tests/target/launchers/model/logs/*
+            ui.tests/target/launchers/model/logs/*
 
       - name: Upload Playwright report on failure
         if: failure()

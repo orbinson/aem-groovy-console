@@ -35,13 +35,20 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     /** Private monitor, so callers cannot block executor() by locking the service itself. */
     private final Object executorLock = new Object()
 
+    /** Tells instances apart in the log: pollers have been seen on another instance than the one running the script. */
+    private final String instanceId = Integer.toHexString(System.identityHashCode(this))
+
     @Activate
     void activate() {
+        LOG.info("activating execution registry {}", instanceId)
+
         executor = Executors.newCachedThreadPool()
     }
 
     @Deactivate
     void deactivate() {
+        LOG.info("deactivating execution registry {} with {} execution(s)", instanceId, executions.size())
+
         executor?.shutdownNow()
         executions.clear()
     }
@@ -49,6 +56,8 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
     private ExecutorService executor() {
         synchronized (executorLock) {
             if (executor == null || executor.shutdown) {
+                LOG.warn("execution registry {} is used while not active", instanceId)
+
                 executor = Executors.newCachedThreadPool()
             }
 
@@ -96,7 +105,7 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
             }
         }
 
-        LOG.debug("started async script execution : {}", executionId)
+        LOG.info("started async script execution {} on registry {}", executionId, instanceId)
 
         executionId
     }
@@ -106,6 +115,9 @@ class DefaultExecutionRegistry implements ExecutionRegistry {
         def execution = executions[executionId]
 
         if (!execution) {
+            LOG.warn("unknown execution requested from registry {}, which holds {} execution(s)", instanceId,
+                    executions.size())
+
             return null
         }
 
